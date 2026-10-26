@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { gqlRequest } from '../utils/gql-client';
-import { LIST_ORGANIZATIONS_QUERY, REQUEST_JOIN_ORG_MUTATION } from '../auth/query';
 import { CREATED_BY } from '../utils/authConstants';
+import { LIST_ORGANIZATIONS_QUERY, REQUEST_JOIN_ORG_MUTATION } from './query';
 
 type Org = { id: number; name: string; email: string };
 
@@ -144,16 +144,14 @@ export function OrganizationsTab() {
               <div
                 key={org.id}
                 onClick={() => toggleOrg(org.id)}
-                className={`flex items-center justify-between bg-[#1e1e1e] border rounded-xl px-5 py-4 cursor-pointer transition-all duration-200 ${
-                  isSelected
+                className={`flex items-center justify-between bg-[#1e1e1e] border rounded-xl px-5 py-4 cursor-pointer transition-all duration-200 ${isSelected
                     ? 'border-emerald-500/50 bg-emerald-500/5'
                     : 'border-white/5 hover:border-white/15'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-4">
-                  <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold transition-all ${
-                    isSelected ? 'bg-emerald-500 text-white' : 'bg-blue-500/20 text-blue-400'
-                  }`}>
+                  <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold transition-all ${isSelected ? 'bg-emerald-500 text-white' : 'bg-blue-500/20 text-blue-400'
+                    }`}>
                     {isSelected ? (
                       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -167,9 +165,8 @@ export function OrganizationsTab() {
                     <p className="text-xs text-gray-500">{org.email}</p>
                   </div>
                 </div>
-                <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
-                  isSelected ? 'border-emerald-500 bg-emerald-500' : 'border-gray-600'
-                }`}>
+                <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${isSelected ? 'border-emerald-500 bg-emerald-500' : 'border-gray-600'
+                  }`}>
                   {isSelected && (
                     <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />

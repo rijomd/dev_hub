@@ -81,8 +81,8 @@ export class ProjectService implements OnModuleInit, OnApplicationShutdown {
         this.procs.delete(projectId);
     }
 
-    async run(projectId: number, userId: number): Promise<Project> {
-        const project = await this.projectsRepository.getProjectById(projectId, userId);
+    async run(projectId: number, userId: number, userType: string = 'dev'): Promise<Project> {
+        const project = await this.projectsRepository.getProjectById(projectId, userId, userType);
 
         if (!project) {
             throw new NotFoundException(`Project #${projectId} not found`);

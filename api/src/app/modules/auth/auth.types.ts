@@ -31,6 +31,15 @@ export class RegisterInput {
 
   @Field({ nullable: true })
   userType?: string;
+
+  @Field({ nullable: true })
+  providerOrgId?: string;
+
+  @Field({ nullable: true })
+  provider?: string;
+
+  @Field({ nullable: true })
+  providerUserId?: string;
 }
 
 @InputType()

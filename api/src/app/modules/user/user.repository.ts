@@ -3,6 +3,7 @@ import { Repository } from 'typeorm';
 import { User } from '../../entities/user.entity';
 import { OrganizationJoinRequest } from '../../entities/organization-join-request.entity';
 import { InjectRepository } from '@nestjs/typeorm';
+import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class UserRepository {
@@ -29,12 +30,32 @@ export class UserRepository {
         return this.repo.save(user);
     }
 
+    /**
+     * List all developers that belong to an organization.
+     * A developer belongs to an org if their createdBy = orgId,
+     * or if there is an APPROVED join request for them.
+     */
     async listDevelopers(orgId: number) {
-        const org = await this.repo.findOne({
-            where: { id: orgId },
-            relations: ['developers']
+        // Developers directly created by this org
+        const createdDevs = await this.repo.find({
+            where: { userType: 'dev', createdBy: orgId },
         });
-        return org?.developers || [];
+
+        // Developers who joined via approved request
+        const approvedRequests = await this.joinRequestRepo.find({
+            where: { organizationId: orgId, status: 'APPROVED' },
+            relations: ['developer'],
+        });
+        const joinedDevs = approvedRequests.map((r) => r.developer).filter(Boolean);
+
+        // Merge and deduplicate
+        const allDevs = [...createdDevs];
+        for (const dev of joinedDevs) {
+            if (!allDevs.find((d) => d.id === dev.id)) {
+                allDevs.push(dev);
+            }
+        }
+        return allDevs;
     }
 
     async createDeveloperForOrg(data: Partial<User>, orgId: number) {
@@ -42,15 +63,6 @@ export class UserRepository {
         if (!user) {
             user = this.repo.create({ ...data, userType: 'dev', createdBy: orgId });
             user = await this.repo.save(user);
-        }
-        
-        const org = await this.repo.findOne({ where: { id: orgId }, relations: ['developers'] });
-        if (org) {
-            // Check if already a developer in this org
-            if (!org.developers.find(d => d.id === user.id)) {
-                org.developers.push(user);
-                await this.repo.save(org);
-            }
         }
         return user;
     }
@@ -61,13 +73,9 @@ export class UserRepository {
     }
 
     async removeDeveloperFromOrg(developerId: number, orgId: number) {
-        const org = await this.repo.findOne({ where: { id: orgId }, relations: ['developers'] });
         const dev = await this.repo.findOne({ where: { id: developerId } });
 
-        if (org && dev) {
-            org.developers = org.developers.filter(d => d.id !== developerId);
-            await this.repo.save(org);
-
+        if (dev) {
             if (dev.createdBy === orgId) {
                 await this.repo.remove(dev);
             }
@@ -75,7 +83,7 @@ export class UserRepository {
         return true;
     }
 
-    async requestJoinOrganization(developerId: number, orgId: number) {
+    async requestJoinOrganization(developerId: number, orgId: number, message?: string) {
         const existing = await this.joinRequestRepo.findOne({
             where: { developerId, organizationId: orgId, status: 'PENDING' }
         });
@@ -83,7 +91,8 @@ export class UserRepository {
 
         const request = this.joinRequestRepo.create({
             developerId,
-            organizationId: orgId
+            organizationId: orgId,
+            message,
         });
         return this.joinRequestRepo.save(request);
     }
@@ -101,14 +110,6 @@ export class UserRepository {
 
         request.status = 'APPROVED';
         await this.joinRequestRepo.save(request);
-
-        const org = await this.repo.findOne({ where: { id: orgId }, relations: ['developers'] });
-        const dev = await this.repo.findOne({ where: { id: request.developerId } });
-
-        if (org && dev && !org.developers.find(d => d.id === dev.id)) {
-            org.developers.push(dev);
-            await this.repo.save(org);
-        }
         return true;
     }
 

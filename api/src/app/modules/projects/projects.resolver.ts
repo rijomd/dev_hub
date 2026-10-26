@@ -18,8 +18,8 @@ export class ProjectsResolver {
   @UseGuards(GqlJwtAuthGuard)
   @Query(() => [ProjectObject], { description: 'Get all projects for the authenticated user' })
   projects(@Context() context: any): Promise<ProjectObject[]> {
-    const userId: number = context.req.user.userId;
-    return this.projectsRepository.getProjects(userId) as unknown as Promise<ProjectObject[]>;
+    const { userId, userType } = context.req.user;
+    return this.projectsRepository.getProjects(userId, userType) as unknown as Promise<ProjectObject[]>;
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -38,8 +38,8 @@ export class ProjectsResolver {
     @Args('input') input: CreateProjectInput,
     @Context() context: any,
   ): Promise<ProjectObject> {
-    const userId: number = context.req.user.userId;
-    return this.projectsRepository.createProject(input, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectsRepository.createProject(input, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -49,8 +49,8 @@ export class ProjectsResolver {
     @Args('input') input: UpdateProjectInput,
     @Context() context: any,
   ): Promise<ProjectObject> {
-    const userId: number = context.req.user.userId;
-    return this.projectsRepository.updateProject(id, input, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectsRepository.updateProject(id, input, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -59,8 +59,8 @@ export class ProjectsResolver {
     @Args('id', { type: () => Int }) id: number,
     @Context() context: any,
   ): Promise<boolean> {
-    const userId: number = context.req.user.userId;
-    return this.projectsRepository.deleteProject(id, userId);
+    const { userId, userType } = context.req.user;
+    return this.projectsRepository.deleteProject(id, userId, userType);
   }
 
   @ResolveField(() => Int)
@@ -74,8 +74,8 @@ export class ProjectsResolver {
     @Args('id', { type: () => Int }) id: number,
     @Context() context: any,
   ) {
-    const userId = context.req.user.userId;
-    return this.projectService.run(id, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectService.run(id, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -129,4 +129,3 @@ export class ProjectErrorResolver {
     return null;
   }
 }
-

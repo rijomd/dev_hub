@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { User } from './user.entity';
 
 @Entity('organization_join_requests')
@@ -15,6 +15,9 @@ export class OrganizationJoinRequest {
   @Column({ default: 'PENDING' })
   status!: string; // PENDING, APPROVED, REJECTED
 
+  @Column({ type: 'text', nullable: true })
+  message?: string;
+
   @ManyToOne(() => User)
   @JoinColumn({ name: 'developer_id' })
   developer!: User;
@@ -25,4 +28,7 @@ export class OrganizationJoinRequest {
 
   @CreateDateColumn()
   createdAt!: Date;
+
+  @UpdateDateColumn()
+  updatedAt!: Date;
 }
