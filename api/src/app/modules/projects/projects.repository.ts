@@ -4,6 +4,7 @@ import { Repository, LessThan } from 'typeorm';
 import { Project, ProjectStatus } from '../../entities/project.entity';
 import { ProjectError } from '../../entities/project-error.entity';
 import { User } from '../../entities/user.entity';
+import { UserOrganization } from '../../entities/user-organization.entity';
 import { CreateProjectInput, UpdateProjectInput, ProjectErrorEdge, ProjectErrorsPage } from './projects.types';
 
 @Injectable()
@@ -13,13 +14,25 @@ export class ProjectsRepository {
     private readonly projectRepo: Repository<Project>,
     @InjectRepository(ProjectError)
     private readonly errorRepo: Repository<ProjectError>,
+    @InjectRepository(UserOrganization)
+    private readonly userOrgRepo: Repository<UserOrganization>,
   ) { }
 
-  getProjects(userId: number): Promise<Project[]> {
-    return this.projectRepo.find({
-      where: { user: { id: userId } },
+  /**
+   * Get all projects for a user.
+   * If the user is a developer → lookup via developer_id in user_organizations.
+   * If the user is an organization → lookup via organization_id in user_organizations.
+   */
+  async getProjects(userId: number, userType: string): Promise<Project[]> {
+    const whereKey = userType === 'organization' ? 'organizationId' : 'developerId';
+
+    const userOrgs = await this.userOrgRepo.find({
+      where: { [whereKey]: userId },
+      relations: ['project'],
       order: { createdAt: 'DESC' },
     });
+
+    return userOrgs.map((uo) => uo.project).filter(Boolean);
   }
 
   async getErrors(userId: number, first: number = 20, after?: string): Promise<ProjectErrorsPage> {
@@ -54,19 +67,25 @@ export class ProjectsRepository {
     };
   }
 
-  // manually handle null case
-  async getProjectById(projectId: number, userId: number): Promise<Project | null> {
-    return await this.projectRepo.findOne({
-      where: { id: projectId, user: { id: userId } },
+  /**
+   * Get a project by ID for a user.
+   * Checks ownership via user_organizations (by developerId or organizationId).
+   */
+  async getProjectById(projectId: number, userId: number, userType: string): Promise<Project | null> {
+    const whereKey = userType === 'organization' ? 'organizationId' : 'developerId';
 
+    const userOrg = await this.userOrgRepo.findOne({
+      where: { projectId, [whereKey]: userId },
+      relations: ['project'],
     });
+
+    return userOrg?.project ?? null;
   }
 
   // auto throw 404
   async getProjectByIdorFail(projectId: number): Promise<Project> {
     return await this.projectRepo.findOneByOrFail({ id: projectId });
   }
-
 
   async updateProjectStatus(id: number, status: ProjectStatus): Promise<void> {
     await this.projectRepo.update(id, { status });
@@ -94,19 +113,38 @@ export class ProjectsRepository {
     return result.affected ?? 0;
   }
 
-  async createProject(input: CreateProjectInput, userId: number): Promise<Project> {
+  /**
+   * Create a project and link it to the creating user via user_organizations.
+   * - dev user  → developerId set, organizationId null
+   * - org user  → organizationId set, developerId null
+   */
+  async createProject(input: CreateProjectInput, userId: number, userType: string): Promise<Project> {
+    // 1. Create the project (no user FK on project itself)
     const project = this.projectRepo.create({
       ...input,
       status: ProjectStatus.STOPPED,
-      user: { id: userId } as User,
     });
-    return this.projectRepo.save(project);
+    const savedProject = await this.projectRepo.save(project);
+
+    // 2. Create user_organizations record
+    const userOrgData: Partial<UserOrganization> = {
+      projectId: savedProject.id,
+    };
+
+    if (userType === 'organization') {
+      userOrgData.organizationId = userId;
+    } else {
+      userOrgData.developerId = userId;
+    }
+
+    const userOrg = this.userOrgRepo.create(userOrgData);
+    await this.userOrgRepo.save(userOrg);
+
+    return savedProject;
   }
 
-  async updateProject(id: number, input: UpdateProjectInput, userId: number): Promise<Project> {
-    const project = await this.projectRepo.findOne({
-      where: { id, user: { id: userId } },
-    });
+  async updateProject(id: number, input: UpdateProjectInput, userId: number, userType: string): Promise<Project> {
+    const project = await this.getProjectById(id, userId, userType);
 
     if (!project) {
       throw new NotFoundException(`Project #${id} not found`);
@@ -116,10 +154,8 @@ export class ProjectsRepository {
     return this.projectRepo.save(project);
   }
 
-  async deleteProject(id: number, userId: number): Promise<boolean> {
-    const project = await this.projectRepo.findOne({
-      where: { id, user: { id: userId } },
-    });
+  async deleteProject(id: number, userId: number, userType: string): Promise<boolean> {
+    const project = await this.getProjectById(id, userId, userType);
 
     if (!project) {
       throw new NotFoundException(`Project #${id} not found`);

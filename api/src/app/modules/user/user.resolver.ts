@@ -97,13 +97,14 @@ export class UserResolver {
     @Mutation(() => Boolean, { description: "Request to join an organization" })
     async requestJoinOrganization(
         @Args('orgId', { type: () => Int }) orgId: number,
+        @Args('message', { nullable: true }) message: string,
         @Context() context: any
     ): Promise<boolean> {
         const user = context.req.user;
         if (user.userType !== 'dev' || user.createdBy != null) {
             throw new UnauthorizedException('Only independent developers can request to join organizations');
         }
-        await this.userRepository.requestJoinOrganization(user.id, orgId);
+        await this.userRepository.requestJoinOrganization(user.id, orgId, message);
         return true;
     }
 

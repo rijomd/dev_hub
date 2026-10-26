@@ -1,5 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, OneToMany, ManyToMany, JoinTable } from 'typeorm';
-import { Project } from './project.entity';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, OneToMany } from 'typeorm';
 import { ProjectError } from './project-error.entity';
 
 @Entity()
@@ -31,22 +30,8 @@ export class User {
   @Column({ name: 'provider_org_id', nullable: true })
   providerOrgId!: string;
 
-  @OneToMany(() => Project, (project) => project.user)
-  projects!: Project[];
-
   @OneToMany(() => ProjectError, (error) => error.user)
   projectErrors!: ProjectError[];
-
-  @ManyToMany(() => User, (user) => user.developers)
-  @JoinTable({
-    name: 'user_organizations',
-    joinColumn: { name: 'developer_id', referencedColumnName: 'id' },
-    inverseJoinColumn: { name: 'organization_id', referencedColumnName: 'id' }
-  })
-  organizations!: User[];
-
-  @ManyToMany(() => User, (user) => user.organizations)
-  developers!: User[];
 
   @CreateDateColumn()
   createdAt!: Date;

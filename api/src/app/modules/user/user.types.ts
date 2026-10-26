@@ -68,6 +68,15 @@ export class JoinRequestObject {
   @Field()
   status!: string;
 
+  @Field({ nullable: true })
+  message?: string;
+
   @Field(() => UserObject)
   developer!: UserObject;
+
+  @Field()
+  createdAt!: Date;
+
+  @Field()
+  updatedAt!: Date;
 }

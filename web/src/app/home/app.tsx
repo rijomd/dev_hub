@@ -10,7 +10,7 @@ const CreateProject = lazy(() =>
   import('../project/CreateProject').then(m => ({ default: m.CreateProject }))
 );
 const ConsoleTab = lazy(() =>
-  import('./ConsoleTab').then(m => ({ default: m.ConsoleTab }))
+  import('../project/ConsoleTab').then(m => ({ default: m.ConsoleTab }))
 );
 const MembersTab = lazy(() =>
   import('../devs/MembersTab').then(m => ({ default: m.MembersTab }))
