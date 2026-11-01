@@ -71,8 +71,11 @@ export class JoinRequestObject {
   @Field({ nullable: true })
   message?: string;
 
-  @Field(() => UserObject)
-  developer!: UserObject;
+  @Field(() => UserObject, { nullable: true })
+  developer?: UserObject;
+
+  @Field(() => UserObject, { nullable: true })
+  organization?: UserObject;
 
   @Field()
   createdAt!: Date;

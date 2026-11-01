@@ -13,7 +13,7 @@ export class OrganizationJoinRequest {
   organizationId!: number;
 
   @Column({ default: 'PENDING' })
-  status!: string; // PENDING, APPROVED, REJECTED
+  status!: string; // PENDING, APPROVED, REJECTED, REMOVED
 
   @Column({ type: 'text', nullable: true })
   message?: string;
