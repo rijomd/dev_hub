@@ -2,6 +2,7 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { User } from '../../entities/user.entity';
 import { OrganizationJoinRequest } from '../../entities/organization-join-request.entity';
+import { UserOrganization } from '../../entities/user-organization.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 
@@ -12,6 +13,8 @@ export class UserRepository {
         private readonly repo: Repository<User>,
         @InjectRepository(OrganizationJoinRequest)
         private readonly joinRequestRepo: Repository<OrganizationJoinRequest>,
+        @InjectRepository(UserOrganization)
+        private readonly userOrgRepo: Repository<UserOrganization>,
     ) { }
 
     findByEmail(email: string) {
@@ -75,19 +78,78 @@ export class UserRepository {
     async removeDeveloperFromOrg(developerId: number, orgId: number) {
         const dev = await this.repo.findOne({ where: { id: developerId } });
 
-        if (dev) {
-            if (dev.createdBy === orgId) {
-                await this.repo.remove(dev);
+        if (!dev) {
+            throw new BadRequestException('Developer not found');
+        }
+
+        if (dev.createdBy === orgId) {
+            // Created by this org: remove user completely from DB and clean up user_organizations
+            await this.userOrgRepo.delete({ developerId });
+            await this.repo.remove(dev);
+        } else {
+            // Self-registered developer:
+            // 1. Update APPROVED join request to REMOVED status
+            await this.joinRequestRepo.update(
+                { developerId, organizationId: orgId, status: 'APPROVED' },
+                { status: 'REMOVED' }
+            );
+
+            // 2. Delete related dev-org entries on user_organizations table
+            const orgProjects = await this.userOrgRepo.find({
+                where: { organizationId: orgId },
+                select: ['projectId'],
+            });
+            const orgProjectIds = orgProjects.map((p) => p.projectId);
+
+            // Delete direct dev-org entries
+            await this.userOrgRepo.delete({ developerId, organizationId: orgId });
+
+            // Delete any assignments of this developer to the organization's projects
+            if (orgProjectIds.length > 0) {
+                await this.userOrgRepo
+                    .createQueryBuilder()
+                    .delete()
+                    .from(UserOrganization)
+                    .where('developer_id = :developerId AND project_id IN (:...orgProjectIds)', {
+                        developerId,
+                        orgProjectIds,
+                    })
+                    .execute();
             }
         }
         return true;
     }
 
     async requestJoinOrganization(developerId: number, orgId: number, message?: string) {
-        const existing = await this.joinRequestRepo.findOne({
-            where: { developerId, organizationId: orgId, status: 'PENDING' }
+        const existingRequests = await this.joinRequestRepo.find({
+            where: { developerId, organizationId: orgId },
+            order: { createdAt: 'DESC' }
         });
-        if (existing) throw new BadRequestException('Request already pending');
+
+        if (existingRequests.length > 0) {
+            const approved = existingRequests.find((r) => r.status?.toUpperCase() === 'APPROVED');
+            if (approved) {
+                throw new BadRequestException('Request already approved');
+            }
+
+            const pending = existingRequests.find((r) => r.status?.toUpperCase() === 'PENDING');
+            if (pending) {
+                throw new BadRequestException('Request already pending');
+            }
+
+            const rejected = existingRequests.find((r) => r.status?.toUpperCase() === 'REJECTED');
+            if (rejected) {
+                throw new BadRequestException('Request already rejected');
+            }
+        }
+
+        // If previously REMOVED, reuse and reset to PENDING
+        const removedRequest = existingRequests.find((r) => r.status?.toUpperCase() === 'REMOVED');
+        if (removedRequest) {
+            removedRequest.status = 'PENDING';
+            removedRequest.message = message;
+            return this.joinRequestRepo.save(removedRequest);
+        }
 
         const request = this.joinRequestRepo.create({
             developerId,
@@ -101,6 +163,14 @@ export class UserRepository {
         return this.joinRequestRepo.find({
             where: { organizationId: orgId, status: 'PENDING' },
             relations: ['developer']
+        });
+    }
+
+    async listDeveloperJoinRequests(developerId: number) {
+        return this.joinRequestRepo.find({
+            where: { developerId },
+            relations: ['organization', 'developer'],
+            order: { createdAt: 'DESC' }
         });
     }
 

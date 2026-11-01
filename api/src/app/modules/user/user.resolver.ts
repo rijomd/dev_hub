@@ -119,6 +119,16 @@ export class UserResolver {
     }
 
     @UseGuards(GqlJwtAuthGuard)
+    @Query(() => [JoinRequestObject], { description: "List join requests sent by developer" })
+    async listMyJoinRequests(@Context() context: any): Promise<JoinRequestObject[]> {
+        const user = context.req.user;
+        if (user.userType !== 'dev') {
+            throw new UnauthorizedException('Only developers can view their join requests');
+        }
+        return this.userRepository.listDeveloperJoinRequests(user.id) as unknown as JoinRequestObject[];
+    }
+
+    @UseGuards(GqlJwtAuthGuard)
     @Mutation(() => Boolean, { description: "Approve a join request" })
     async approveJoinRequest(
         @Args('requestId', { type: () => Int }) requestId: number,

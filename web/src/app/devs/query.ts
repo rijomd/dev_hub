@@ -70,3 +70,22 @@ export const REQUEST_JOIN_ORG_MUTATION = gql`
     requestJoinOrganization(orgId: $orgId)
   }
 `;
+
+export const LIST_MY_JOIN_REQUESTS_QUERY = gql`
+  query ListMyJoinRequests {
+    listMyJoinRequests {
+      id
+      developerId
+      organizationId
+      status
+      message
+      createdAt
+      updatedAt
+      organization {
+        id
+        name
+        email
+      }
+    }
+  }
+`;
