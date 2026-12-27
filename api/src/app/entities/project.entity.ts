@@ -1,6 +1,6 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, OneToMany, type Relation } from 'typeorm';
-import { User } from './user.entity';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany, type Relation } from 'typeorm';
 import { ProjectLog } from './project-log.entity';
+import { ProjectError } from './project-error.entity';
 import { registerEnumType } from '@nestjs/graphql';
 
 
@@ -62,11 +62,11 @@ export class Project {
   @Column()
   port!: number;
 
-  @ManyToOne(() => User, (user) => user.projects)
-  user!: Relation<User>;
-
   @OneToMany(() => ProjectLog, (log) => log.project)
   logs!: Relation<ProjectLog>[];
+
+  @OneToMany(() => ProjectError, (error) => error.project)
+  errors!: Relation<ProjectError>[];
 
   @CreateDateColumn()
   createdAt!: Date;

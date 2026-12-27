@@ -1,36 +1,40 @@
+import { USER_TYPE } from '../utils/authConstants';
+
+export type TabKey = 'active' | 'add' | 'console' | 'members' | 'organizations';
+
 type TabsProps = {
-    activeTab: 'active' | 'add';
-    setActiveTab: (tab: 'active' | 'add') => void;
+    activeTab: TabKey;
+    setActiveTab: (tab: TabKey) => void;
 };
 
+const TAB_STYLE_ACTIVE = 'border-emerald-500 text-emerald-500';
+const TAB_STYLE_INACTIVE = 'border-transparent text-gray-400 hover:text-gray-200';
+
 export const Tabs = ({ activeTab, setActiveTab }: TabsProps) => {
+    const userType = localStorage.getItem(USER_TYPE);
+    const isOrg = userType === 'organization';
+    const isDev = userType === 'dev';
+
+    const tabs: { key: TabKey; label: string }[] = [
+        { key: 'active', label: 'projects' },
+        { key: 'add', label: '+ add project' },
+        { key: 'console', label: 'console' },
+        ...(isOrg ? [{ key: 'members' as TabKey, label: 'members' }] : []),
+        ...(isDev ? [{ key: 'organizations' as TabKey, label: 'organizations' }] : []),
+    ];
+
     return (
-        <div  >
-            <div className="bg-[#222222] max-w-5xl mx-auto px-6 my-6 flex gap-6 text-sm font-medium pt-3">
+        <div className="flex gap-6 h-full text-sm font-medium">
+            {tabs.map(({ key, label }) => (
                 <button
-                    onClick={() => setActiveTab('active')}
-                    className={`pb-3 border-b-2 transition-colors ${activeTab === 'active'
-                        ? 'border-emerald-500 text-emerald-500'
-                        : 'border-transparent text-gray-400 hover:text-gray-200'
+                    key={key}
+                    onClick={() => setActiveTab(key)}
+                    className={`h-full border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === key ? TAB_STYLE_ACTIVE : TAB_STYLE_INACTIVE
                         }`}
                 >
-                    projects
+                    {label}
                 </button>
-                <button
-                    onClick={() => setActiveTab('add')}
-                    className={`pb-3 border-b-2 transition-colors ${activeTab === 'add'
-                        ? 'border-emerald-500 text-emerald-500'
-                        : 'border-transparent text-gray-400 hover:text-gray-200'
-                        }`}
-                >
-                    + add project
-                </button>
-                <button
-                    className="pb-3 border-b-2 border-transparent text-gray-400 hover:text-gray-200 transition-colors"
-                >
-                    console
-                </button>
-            </div>
+            ))}
         </div>
-    )
-}
+    );
+};

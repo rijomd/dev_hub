@@ -3,7 +3,7 @@ import { UseGuards } from '@nestjs/common';
 
 import { GqlJwtAuthGuard } from '../auth/gql-jwt-auth.guard';
 import { ProjectsRepository } from './projects.repository';
-import { ProjectObject, CreateProjectInput, UpdateProjectInput } from './projects.types';
+import { ProjectObject, CreateProjectInput, UpdateProjectInput, ProjectErrorObject, ProjectErrorsPage, ProjectErrorsArgs } from './projects.types';
 import { ProjectService } from './project.service';
 import { ProjectsPubSub } from './projects.pubsub';
 
@@ -18,8 +18,18 @@ export class ProjectsResolver {
   @UseGuards(GqlJwtAuthGuard)
   @Query(() => [ProjectObject], { description: 'Get all projects for the authenticated user' })
   projects(@Context() context: any): Promise<ProjectObject[]> {
+    const { userId, userType } = context.req.user;
+    return this.projectsRepository.getProjects(userId, userType) as unknown as Promise<ProjectObject[]>;
+  }
+
+  @UseGuards(GqlJwtAuthGuard)
+  @Query(() => ProjectErrorsPage, { description: 'Get paginated project errors for the authenticated user' })
+  projectErrors(
+    @Context() context: any,
+    @Args() args: ProjectErrorsArgs,
+  ): Promise<ProjectErrorsPage> {
     const userId: number = context.req.user.userId;
-    return this.projectsRepository.getProjects(userId) as unknown as Promise<ProjectObject[]>;
+    return this.projectsRepository.getErrors(userId, args.first ?? 20, args.after);
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -28,8 +38,8 @@ export class ProjectsResolver {
     @Args('input') input: CreateProjectInput,
     @Context() context: any,
   ): Promise<ProjectObject> {
-    const userId: number = context.req.user.userId;
-    return this.projectsRepository.createProject(input, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectsRepository.createProject(input, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -39,8 +49,8 @@ export class ProjectsResolver {
     @Args('input') input: UpdateProjectInput,
     @Context() context: any,
   ): Promise<ProjectObject> {
-    const userId: number = context.req.user.userId;
-    return this.projectsRepository.updateProject(id, input, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectsRepository.updateProject(id, input, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -49,8 +59,8 @@ export class ProjectsResolver {
     @Args('id', { type: () => Int }) id: number,
     @Context() context: any,
   ): Promise<boolean> {
-    const userId: number = context.req.user.userId;
-    return this.projectsRepository.deleteProject(id, userId);
+    const { userId, userType } = context.req.user;
+    return this.projectsRepository.deleteProject(id, userId, userType);
   }
 
   @ResolveField(() => Int)
@@ -64,8 +74,8 @@ export class ProjectsResolver {
     @Args('id', { type: () => Int }) id: number,
     @Context() context: any,
   ) {
-    const userId = context.req.user.userId;
-    return this.projectService.run(id, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectService.run(id, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -84,8 +94,29 @@ export class ProjectsResolver {
     @Args('id', { type: () => Int }) id: number,
     @Context() context: any,
   ) {
-    const userId = context.req.user.userId;
-    return this.projectService.build(id, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectService.build(id, userId, userType) as unknown as Promise<ProjectObject>;
+  }
+
+  @UseGuards(GqlJwtAuthGuard)
+  @Mutation(() => ProjectObject, { description: 'Restart a running or errored project' })
+  restartProject(
+    @Args('id', { type: () => Int }) id: number,
+    @Context() context: any,
+  ) {
+    const { userId, userType } = context.req.user;
+    return this.projectService.restart(id, userId, userType) as unknown as Promise<ProjectObject>;
+  }
+
+  @UseGuards(GqlJwtAuthGuard)
+  @Mutation(() => ProjectObject, { description: 'Install a git project locally' })
+  installProject(
+    @Args('id', { type: () => Int }) id: number,
+    @Args('localPath') localPath: string,
+    @Context() context: any,
+  ) {
+    const { userId, userType } = context.req.user;
+    return this.projectService.install(id, localPath, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   // ← UI subscribes to this for live badge updates
@@ -94,7 +125,18 @@ export class ProjectsResolver {
       payload.projectStatusChanged.id === variables.id,
   })
   projectStatusChanged(@Args('id', { type: () => Int }) id: number) {
-    return (this.pubSub as any).asyncIterator('PROJECT_STATUS_CHANGED');
+    return this.pubSub.asyncIterator('PROJECT_STATUS_CHANGED');
   }
 
+}
+
+@Resolver(() => ProjectErrorObject)
+export class ProjectErrorResolver {
+  @ResolveField(() => String, { nullable: true })
+  details(@Parent() error: ProjectErrorObject) {
+    if (error.details) {
+      return typeof error.details === 'string' ? error.details : JSON.stringify(error.details);
+    }
+    return null;
+  }
 }

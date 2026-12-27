@@ -1,4 +1,4 @@
-import { ObjectType, Field, Int, InputType } from '@nestjs/graphql';
+import { ObjectType, Field, Int, InputType, ArgsType } from '@nestjs/graphql';
 
 @ObjectType()
 export class ProjectObject {
@@ -22,6 +22,18 @@ export class ProjectObject {
 
   @Field({ nullable: true })
   gitUrl?: string;
+
+  @Field({ nullable: true })
+  organizationName?: string;
+
+  @Field(() => Int, { nullable: true })
+  organizationId?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  addedByOrg?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  isInstalled?: boolean;
 
   @Field()
   envVersion!: string;
@@ -51,6 +63,63 @@ export class ProjectObject {
   updatedAt!: Date;
 }
 
+@ObjectType()
+export class ProjectErrorObject {
+  @Field(() => Int)
+  id!: number;
+
+  @Field(() => ProjectObject, { nullable: true })
+  project?: ProjectObject;
+
+  @Field()
+  message!: string;
+
+  @Field()
+  action!: string;
+
+  @Field({ nullable: true })
+  details?: string;
+
+  @Field()
+  timestamp!: Date;
+}
+
+@ObjectType()
+export class PageInfo {
+  @Field({ nullable: true })
+  endCursor?: string;
+
+  @Field()
+  hasNextPage!: boolean;
+}
+
+@ObjectType()
+export class ProjectErrorEdge {
+  @Field()
+  cursor!: string;
+
+  @Field(() => ProjectErrorObject)
+  node!: ProjectErrorObject;
+}
+
+@ObjectType()
+export class ProjectErrorsPage {
+  @Field(() => [ProjectErrorEdge])
+  edges!: ProjectErrorEdge[];
+
+  @Field(() => PageInfo)
+  pageInfo!: PageInfo;
+}
+
+@ArgsType()
+export class ProjectErrorsArgs {
+  @Field({ nullable: true })
+  after?: string;
+
+  @Field(() => Int, { nullable: true, defaultValue: 20 })
+  first?: number;
+}
+
 @InputType()
 export class CreateProjectInput {
   @Field()
@@ -70,6 +139,18 @@ export class CreateProjectInput {
 
   @Field({ nullable: true })
   gitUrl?: string;
+
+  @Field({ nullable: true })
+  organizationName?: string;
+
+  @Field(() => Int, { nullable: true })
+  organizationId?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  addedByOrg?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  isInstalled?: boolean;
 
   @Field()
   envVersion!: string;
@@ -109,6 +190,30 @@ export class UpdateProjectInput {
 
   @Field({ nullable: true })
   gitUrl?: string;
+
+  @Field({ nullable: true })
+  organizationName?: string;
+
+  @Field(() => Int, { nullable: true })
+  organizationId?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  addedByOrg?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  isInstalled?: boolean;
+
+  @Field({ nullable: true })
+  organizationName?: string;
+
+  @Field(() => Int, { nullable: true })
+  organizationId?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  addedByOrg?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  isInstalled?: boolean;
 
   @Field({ nullable: true })
   envVersion?: string;

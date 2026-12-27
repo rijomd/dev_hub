@@ -1,4 +1,4 @@
-import { ObjectType, Field, InputType } from '@nestjs/graphql';
+import { ObjectType, Field, Int, InputType } from '@nestjs/graphql';
 
 @ObjectType()
 export class AuthResponse {
@@ -10,6 +10,12 @@ export class AuthResponse {
 
   @Field()
   email!: string;
+
+  @Field()
+  userType!: string;
+
+  @Field(() => Int, { nullable: true })
+  createdBy?: number;
 }
 
 @InputType()
@@ -22,6 +28,18 @@ export class RegisterInput {
 
   @Field()
   name!: string;
+
+  @Field({ nullable: true })
+  userType?: string;
+
+  @Field({ nullable: true })
+  providerOrgId?: string;
+
+  @Field({ nullable: true })
+  provider?: string;
+
+  @Field({ nullable: true })
+  providerUserId?: string;
 }
 
 @InputType()
