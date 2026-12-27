@@ -94,8 +94,8 @@ export class ProjectsResolver {
     @Args('id', { type: () => Int }) id: number,
     @Context() context: any,
   ) {
-    const userId = context.req.user.userId;
-    return this.projectService.build(id, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectService.build(id, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   @UseGuards(GqlJwtAuthGuard)
@@ -104,8 +104,19 @@ export class ProjectsResolver {
     @Args('id', { type: () => Int }) id: number,
     @Context() context: any,
   ) {
-    const userId = context.req.user.userId;
-    return this.projectService.restart(id, userId) as unknown as Promise<ProjectObject>;
+    const { userId, userType } = context.req.user;
+    return this.projectService.restart(id, userId, userType) as unknown as Promise<ProjectObject>;
+  }
+
+  @UseGuards(GqlJwtAuthGuard)
+  @Mutation(() => ProjectObject, { description: 'Install a git project locally' })
+  installProject(
+    @Args('id', { type: () => Int }) id: number,
+    @Args('localPath') localPath: string,
+    @Context() context: any,
+  ) {
+    const { userId, userType } = context.req.user;
+    return this.projectService.install(id, localPath, userId, userType) as unknown as Promise<ProjectObject>;
   }
 
   // ← UI subscribes to this for live badge updates

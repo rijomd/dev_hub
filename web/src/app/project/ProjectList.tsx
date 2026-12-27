@@ -1,6 +1,13 @@
 import { useSuspenseQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { gqlRequest } from "../utils/gql-client";
-import { GET_PROJECTS_QUERY, RUN_PROJECT_MUTATION, BUILD_PROJECT_MUTATION, STOP_PROJECT_MUTATION, RESTART_PROJECT_MUTATION } from "./query";
+import {
+    GET_PROJECTS_QUERY,
+    RUN_PROJECT_MUTATION,
+    BUILD_PROJECT_MUTATION,
+    STOP_PROJECT_MUTATION,
+    RESTART_PROJECT_MUTATION,
+    INSTALL_PROJECT_MUTATION,
+} from "./query";
 import { ProjectCard } from "./ProjectCard";
 
 type Props = {
@@ -30,6 +37,12 @@ export const ProjectList = ({ }: Props) => {
 
     const restartMutation = useMutation({
         mutationFn: async (id: number) => await gqlRequest(RESTART_PROJECT_MUTATION, { id }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
+    });
+
+    const installMutation = useMutation({
+        mutationFn: async ({ id, localPath }: { id: number; localPath: string }) =>
+            await gqlRequest(INSTALL_PROJECT_MUTATION, { id, localPath }),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
     });
 
@@ -67,7 +80,11 @@ export const ProjectList = ({ }: Props) => {
         ...project,
         type: project.language,
         version: project.envVersion,
-        path: project.isLocal ? project.localPath : project.gitUrl,
+        isInstalled: project.isInstalled ?? Boolean(project.localPath),
+        addedByOrg: Boolean(project.addedByOrg),
+        organizationName: project.organizationName,
+        organizationId: project.organizationId,
+        path: project.localPath ? project.localPath : (project.gitUrl ? `git: ${project.gitUrl}` : 'No path set'),
         borderColor: getBorderColor(project.status),
         tagClass: getTagClass(project.language),
     }));
@@ -102,6 +119,7 @@ export const ProjectList = ({ }: Props) => {
                         buildMutation={buildMutation}
                         stopMutation={stopMutation}
                         restartMutation={restartMutation}
+                        installMutation={installMutation}
                     />
                 ))}
             </div>

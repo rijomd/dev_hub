@@ -30,6 +30,12 @@ export class UserOrganization {
   @Column({ name: 'organization_id', nullable: true })
   organizationId?: number;
 
+  @Column({ name: 'is_active', default: true })
+  isActive!: boolean;
+
+  @Column({ name: 'local_path', nullable: true })
+  localPath?: string;
+
   @ManyToOne(() => Project, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'project_id' })
   project!: Relation<Project>;

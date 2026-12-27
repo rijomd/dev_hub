@@ -26,8 +26,29 @@ export class UserObject {
   @Field(() => Int, { nullable: true })
   createdBy?: number;
 
+  @Field(() => [DeveloperAssignedProjectObject], { nullable: true })
+  assignedProjects?: DeveloperAssignedProjectObject[];
+
   @Field()
   createdAt!: Date;
+}
+
+@ObjectType()
+export class DeveloperAssignedProjectObject {
+  @Field(() => Int)
+  id!: number;
+
+  @Field()
+  name!: string;
+
+  @Field({ nullable: true })
+  language?: string;
+
+  @Field({ nullable: true })
+  framework?: string;
+
+  @Field({ nullable: true })
+  status?: string;
 }
 
 @InputType()

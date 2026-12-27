@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan } from 'typeorm';
 import { Project, ProjectStatus } from '../../entities/project.entity';
@@ -27,12 +27,38 @@ export class ProjectsRepository {
     const whereKey = userType === 'organization' ? 'organizationId' : 'developerId';
 
     const userOrgs = await this.userOrgRepo.find({
-      where: { [whereKey]: userId },
-      relations: ['project'],
+      where: { [whereKey]: userId, isActive: true },
+      relations: ['project', 'organization'],
       order: { createdAt: 'DESC' },
     });
 
-    return userOrgs.map((uo) => uo.project).filter(Boolean);
+    const seen = new Set<number>();
+    const projects: Project[] = [];
+    for (const uo of userOrgs) {
+      if (uo.project && !seen.has(uo.project.id)) {
+        seen.add(uo.project.id);
+        const p = uo.project as any;
+
+        if (userType === 'dev' && uo.organizationId) {
+          p.addedByOrg = true;
+          p.organizationId = uo.organizationId;
+          p.organizationName = uo.organization?.name || `Organization #${uo.organizationId}`;
+          if (uo.localPath) {
+            p.localPath = uo.localPath;
+            p.isLocal = true;
+          } else {
+            p.localPath = null;
+          }
+          p.isInstalled = Boolean(uo.localPath);
+        } else {
+          p.addedByOrg = false;
+          p.isInstalled = Boolean(p.localPath || p.isLocal);
+        }
+
+        projects.push(p);
+      }
+    }
+    return projects;
   }
 
   async getErrors(userId: number, first: number = 20, after?: string): Promise<ProjectErrorsPage> {
@@ -75,11 +101,30 @@ export class ProjectsRepository {
     const whereKey = userType === 'organization' ? 'organizationId' : 'developerId';
 
     const userOrg = await this.userOrgRepo.findOne({
-      where: { projectId, [whereKey]: userId },
-      relations: ['project'],
+      where: { projectId, [whereKey]: userId, isActive: true },
+      relations: ['project', 'organization'],
     });
 
-    return userOrg?.project ?? null;
+    if (!userOrg?.project) return null;
+
+    const p = userOrg.project as any;
+    if (userType === 'dev' && userOrg.organizationId) {
+      p.addedByOrg = true;
+      p.organizationId = userOrg.organizationId;
+      p.organizationName = userOrg.organization?.name || `Organization #${userOrg.organizationId}`;
+      if (userOrg.localPath) {
+        p.localPath = userOrg.localPath;
+        p.isLocal = true;
+      } else {
+        p.localPath = null;
+      }
+      p.isInstalled = Boolean(userOrg.localPath);
+    } else {
+      p.addedByOrg = false;
+      p.isInstalled = Boolean(p.localPath || p.isLocal);
+    }
+
+    return p;
   }
 
   // auto throw 404
@@ -89,6 +134,14 @@ export class ProjectsRepository {
 
   async updateProjectStatus(id: number, status: ProjectStatus): Promise<void> {
     await this.projectRepo.update(id, { status });
+  }
+
+  async updateLocalPath(projectId: number, userId: number, localPath: string): Promise<void> {
+    await this.userOrgRepo.update(
+      { projectId, developerId: userId },
+      { localPath }
+    );
+    await this.projectRepo.update(projectId, { localPath, isLocal: true });
   }
 
   /**
@@ -119,6 +172,21 @@ export class ProjectsRepository {
    * - org user  → organizationId set, developerId null
    */
   async createProject(input: CreateProjectInput, userId: number, userType: string): Promise<Project> {
+    if (userType === 'organization') {
+      if (!input.gitUrl) {
+        throw new BadRequestException('Git URL is required for organization projects');
+      }
+      input.isLocal = false;
+      input.localPath = undefined;
+    } else {
+      if (input.isLocal && !input.localPath) {
+        throw new BadRequestException('Local path is required for local projects');
+      }
+      if (!input.isLocal && !input.gitUrl) {
+        throw new BadRequestException('Git URL is required for remote projects');
+      }
+    }
+
     // 1. Create the project (no user FK on project itself)
     const project = this.projectRepo.create({
       ...input,
@@ -129,6 +197,7 @@ export class ProjectsRepository {
     // 2. Create user_organizations record
     const userOrgData: Partial<UserOrganization> = {
       projectId: savedProject.id,
+      isActive: true,
     };
 
     if (userType === 'organization') {

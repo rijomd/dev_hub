@@ -1,5 +1,7 @@
-import { Injectable, Logger, NotFoundException, OnModuleInit, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, OnModuleInit, OnApplicationShutdown } from '@nestjs/common';
 import { spawn, ChildProcess } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
 import { ProjectsGateway } from './project.gateway';
 import { ProjectsPubSub } from './projects.pubsub';
 import { Project, ProjectStatus } from '../../entities/project.entity';
@@ -198,8 +200,88 @@ export class ProjectService implements OnModuleInit, OnApplicationShutdown {
         return project;
     }
 
-    async restart(projectId: number, userId: number): Promise<Project> {
-        const project = await this.projectsRepository.getProjectByIdorFail(projectId);
+    async install(projectId: number, localPathInput: string, userId: number, userType: string = 'dev'): Promise<Project> {
+        const project = await this.projectsRepository.getProjectById(projectId, userId, userType);
+        if (!project) {
+            throw new NotFoundException(`Project #${projectId} not found`);
+        }
+
+        if (!project.gitUrl) {
+            throw new BadRequestException('Git URL does not exist on this project');
+        }
+
+        if (!localPathInput || !localPathInput.trim()) {
+            throw new BadRequestException('Local path is required to install this project');
+        }
+
+        const normalizedPath = path.resolve(localPathInput.trim());
+
+        this.gateway.clearHistory(projectId.toString());
+        this.gateway.pushLog(projectId.toString(), `Starting installation of ${project.name}...`);
+        this.gateway.pushLog(projectId.toString(), `Git URL: ${project.gitUrl}`);
+        this.gateway.pushLog(projectId.toString(), `Target directory: ${normalizedPath}`);
+
+        await this.updateStatus(project, ProjectStatus.BUILDING);
+
+        const parentDir = path.dirname(normalizedPath);
+        if (!fs.existsSync(parentDir)) {
+            fs.mkdirSync(parentDir, { recursive: true });
+        }
+
+        return new Promise<Project>((resolve, reject) => {
+            const hasGit = fs.existsSync(path.join(normalizedPath, '.git'));
+            const installCmd = project.installCommand?.trim() || 'npm install';
+            let cmd: string;
+            let args: string[];
+
+            if (hasGit) {
+                this.gateway.pushLog(projectId.toString(), `Existing repository detected. Pulling updates...`);
+                cmd = process.platform === 'win32' ? 'cmd' : 'sh';
+                args = process.platform === 'win32'
+                    ? ['/c', `git pull && ${installCmd}`]
+                    : ['-c', `git pull && ${installCmd}`];
+            } else {
+                this.gateway.pushLog(projectId.toString(), `Cloning repository...`);
+                cmd = process.platform === 'win32' ? 'cmd' : 'sh';
+                args = process.platform === 'win32'
+                    ? ['/c', `git clone ${project.gitUrl} "${normalizedPath}" && cd /d "${normalizedPath}" && ${installCmd}`]
+                    : ['-c', `git clone ${project.gitUrl} "${normalizedPath}" && cd "${normalizedPath}" && ${installCmd}`];
+            }
+
+            const proc = spawn(cmd, args, {
+                cwd: hasGit ? normalizedPath : parentDir,
+                shell: true,
+                env: { ...process.env },
+            });
+
+            proc.stdout.on('data', (d) => this.gateway.pushLog(projectId.toString(), d.toString()));
+            proc.stderr.on('data', (d) => this.gateway.pushLog(projectId.toString(), d.toString(), 'error'));
+
+            proc.on('error', async (err) => {
+                this.gateway.pushLog(projectId.toString(), `Installation failed: ${err.message}`, 'error');
+                await this.updateStatus(project, ProjectStatus.ERROR, err.message);
+                reject(new BadRequestException(`Installation failed: ${err.message}`));
+            });
+
+            proc.on('exit', async (code) => {
+                if (code === 0) {
+                    this.gateway.pushLog(projectId.toString(), `Installation completed successfully!`);
+                    await this.projectsRepository.updateLocalPath(projectId, userId, normalizedPath);
+                    await this.updateStatus(project, ProjectStatus.STOPPED);
+                    const updated = await this.projectsRepository.getProjectById(projectId, userId, userType);
+                    resolve(updated || project);
+                } else {
+                    const err = `Installation exited with code ${code}`;
+                    this.gateway.pushLog(projectId.toString(), err, 'error');
+                    await this.updateStatus(project, ProjectStatus.ERROR, err);
+                    reject(new BadRequestException(err));
+                }
+            });
+        });
+    }
+
+    async restart(projectId: number, userId: number, userType: string = 'dev'): Promise<Project> {
+        const project = (await this.projectsRepository.getProjectById(projectId, userId, userType)) || (await this.projectsRepository.getProjectByIdorFail(projectId));
         // Kill whatever is running (or stale from an error)
         this.forceKillProc(projectId);
         // Clear old logs so the panel shows only the fresh run's output
@@ -207,11 +289,11 @@ export class ProjectService implements OnModuleInit, OnApplicationShutdown {
         // Reset to STOPPED so run() can proceed cleanly
         await this.updateStatus(project, ProjectStatus.STOPPED);
         // Delegate to run() for a fresh start
-        return this.run(projectId, userId);
+        return this.run(projectId, userId, userType);
     }
 
-    async build(projectId: number, userId: number): Promise<Project> {
-        const project = await this.projectsRepository.getProjectByIdorFail(projectId);
+    async build(projectId: number, userId: number, userType: string = 'dev'): Promise<Project> {
+        const project = (await this.projectsRepository.getProjectById(projectId, userId, userType)) || (await this.projectsRepository.getProjectByIdorFail(projectId));
 
         // If in error state, kill any stale process and reset to stopped before building
         if (project.status === ProjectStatus.ERROR) {

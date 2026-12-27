@@ -23,6 +23,23 @@ export const GET_PROJECTS_QUERY = gql`
       isLocal
       localPath
       gitUrl
+      organizationName
+      organizationId
+      addedByOrg
+      isInstalled
+    }
+  }
+`;
+
+export const INSTALL_PROJECT_MUTATION = gql`
+  mutation InstallProject($id: Int!, $localPath: String!) {
+    installProject(id: $id, localPath: $localPath) {
+      id
+      status
+      localPath
+      isInstalled
+      addedByOrg
+      organizationName
     }
   }
 `;

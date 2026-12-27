@@ -23,6 +23,18 @@ export class ProjectObject {
   @Field({ nullable: true })
   gitUrl?: string;
 
+  @Field({ nullable: true })
+  organizationName?: string;
+
+  @Field(() => Int, { nullable: true })
+  organizationId?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  addedByOrg?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  isInstalled?: boolean;
+
   @Field()
   envVersion!: string;
 
@@ -128,6 +140,18 @@ export class CreateProjectInput {
   @Field({ nullable: true })
   gitUrl?: string;
 
+  @Field({ nullable: true })
+  organizationName?: string;
+
+  @Field(() => Int, { nullable: true })
+  organizationId?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  addedByOrg?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  isInstalled?: boolean;
+
   @Field()
   envVersion!: string;
 
@@ -166,6 +190,30 @@ export class UpdateProjectInput {
 
   @Field({ nullable: true })
   gitUrl?: string;
+
+  @Field({ nullable: true })
+  organizationName?: string;
+
+  @Field(() => Int, { nullable: true })
+  organizationId?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  addedByOrg?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  isInstalled?: boolean;
+
+  @Field({ nullable: true })
+  organizationName?: string;
+
+  @Field(() => Int, { nullable: true })
+  organizationId?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  addedByOrg?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  isInstalled?: boolean;
 
   @Field({ nullable: true })
   envVersion?: string;

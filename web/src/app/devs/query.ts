@@ -7,7 +7,20 @@ export const LIST_DEVELOPERS_QUERY = gql`
       name
       email
       createdBy
+      assignedProjects {
+        id
+        name
+        language
+        framework
+        status
+      }
     }
+  }
+`;
+
+export const ASSIGN_PROJECTS_MUTATION = gql`
+  mutation AssignProjectsToDeveloper($developerId: Int!, $projectIds: [Int!]!) {
+    assignProjectsToDeveloper(developerId: $developerId, projectIds: $projectIds)
   }
 `;
 
