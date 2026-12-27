@@ -58,7 +58,91 @@ export class UserRepository {
                 allDevs.push(dev);
             }
         }
+
+        // Fetch all project assignments under this organization
+        const orgAssignments = await this.userOrgRepo.find({
+            where: { organizationId: orgId, isActive: true },
+            relations: ['project'],
+        });
+
+        const devProjectMap = new Map<number, any[]>();
+        for (const assignment of orgAssignments) {
+            if (assignment.developerId && assignment.project) {
+                const list = devProjectMap.get(assignment.developerId) || [];
+                if (!list.some((p) => p.id === assignment.project.id)) {
+                    list.push(assignment.project);
+                }
+                devProjectMap.set(assignment.developerId, list);
+            }
+        }
+
+        for (const dev of allDevs) {
+            (dev as any).assignedProjects = devProjectMap.get(dev.id) || [];
+        }
+
         return allDevs;
+    }
+
+    async assignProjectsToDeveloper(orgId: number, developerId: number, projectIds: number[]) {
+        // 1. Verify developer belongs to this organization
+        const dev = await this.repo.findOne({ where: { id: developerId } });
+        if (!dev) {
+            throw new BadRequestException('Developer not found');
+        }
+
+        const isCreatedByOrg = dev.createdBy === orgId;
+        const hasApprovedRequest = await this.joinRequestRepo.findOne({
+            where: { developerId, organizationId: orgId, status: 'APPROVED' },
+        });
+
+        if (!isCreatedByOrg && !hasApprovedRequest) {
+            throw new BadRequestException('Developer does not belong to this organization');
+        }
+
+        // 2. Find all projects belonging to this organization
+        const orgProjects = await this.userOrgRepo.find({
+            where: { organizationId: orgId },
+            select: ['projectId'],
+        });
+        const orgProjectIds = new Set(orgProjects.map((p) => p.projectId));
+
+        // Filter valid projects that belong to this organization
+        const validProjectIds = projectIds.filter((pid) => orgProjectIds.has(pid));
+
+        // 3. Find current assigned projects for this developer under this organization
+        const currentAssignments = await this.userOrgRepo.find({
+            where: { organizationId: orgId, developerId },
+        });
+        const currentActiveAssignments = currentAssignments.filter((a) => a.isActive !== false);
+        const currentActiveAssignedIds = new Set(currentActiveAssignments.map((a) => a.projectId));
+        const newProjectIdsSet = new Set(validProjectIds);
+
+        // 4. Add or reactivate assignments: orgid + projectid + devid (isActive: true)
+        const toAdd = validProjectIds.filter((pid) => !currentActiveAssignedIds.has(pid));
+        for (const pid of toAdd) {
+            const existingInactive = currentAssignments.find((a) => a.projectId === pid);
+            if (existingInactive) {
+                existingInactive.isActive = true;
+                await this.userOrgRepo.save(existingInactive);
+            } else {
+                const entry = this.userOrgRepo.create({
+                    organizationId: orgId,
+                    projectId: pid,
+                    developerId,
+                    isActive: true,
+                });
+                await this.userOrgRepo.save(entry);
+            }
+        }
+
+        // 5. Deactivate deselected assignments
+        const toDeactivate = currentActiveAssignments.filter((a) => !newProjectIdsSet.has(a.projectId));
+        for (const entry of toDeactivate) {
+            entry.isActive = false;
+            await this.userOrgRepo.save(entry);
+        }
+
+        return true;
     }
 
     async createDeveloperForOrg(data: Partial<User>, orgId: number) {
@@ -82,9 +166,14 @@ export class UserRepository {
             throw new BadRequestException('Developer not found');
         }
 
+        // Set is_active = false on user_organizations table (findout by devid + orgid)
+        await this.userOrgRepo.update(
+            { developerId, organizationId: orgId },
+            { isActive: false }
+        );
+
         if (dev.createdBy === orgId) {
-            // Created by this org: remove user completely from DB and clean up user_organizations
-            await this.userOrgRepo.delete({ developerId });
+            // Created by this org: remove user completely from DB
             await this.repo.remove(dev);
         } else {
             // Self-registered developer:
@@ -93,29 +182,6 @@ export class UserRepository {
                 { developerId, organizationId: orgId, status: 'APPROVED' },
                 { status: 'REMOVED' }
             );
-
-            // 2. Delete related dev-org entries on user_organizations table
-            const orgProjects = await this.userOrgRepo.find({
-                where: { organizationId: orgId },
-                select: ['projectId'],
-            });
-            const orgProjectIds = orgProjects.map((p) => p.projectId);
-
-            // Delete direct dev-org entries
-            await this.userOrgRepo.delete({ developerId, organizationId: orgId });
-
-            // Delete any assignments of this developer to the organization's projects
-            if (orgProjectIds.length > 0) {
-                await this.userOrgRepo
-                    .createQueryBuilder()
-                    .delete()
-                    .from(UserOrganization)
-                    .where('developer_id = :developerId AND project_id IN (:...orgProjectIds)', {
-                        developerId,
-                        orgProjectIds,
-                    })
-                    .execute();
-            }
         }
         return true;
     }

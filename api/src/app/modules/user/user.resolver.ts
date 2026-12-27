@@ -94,6 +94,21 @@ export class UserResolver {
     }
 
     @UseGuards(GqlJwtAuthGuard)
+    @Mutation(() => Boolean, { description: "Assign projects to a developer under an organization" })
+    async assignProjectsToDeveloper(
+        @Args('developerId', { type: () => Int }) developerId: number,
+        @Args('projectIds', { type: () => [Int] }) projectIds: number[],
+        @Context() context: any
+    ): Promise<boolean> {
+        const user = context.req.user;
+        if (user.userType !== 'organization') {
+            throw new UnauthorizedException('Only organizations can assign projects to developers');
+        }
+
+        return this.userRepository.assignProjectsToDeveloper(user.id, developerId, projectIds);
+    }
+
+    @UseGuards(GqlJwtAuthGuard)
     @Mutation(() => Boolean, { description: "Request to join an organization" })
     async requestJoinOrganization(
         @Args('orgId', { type: () => Int }) orgId: number,

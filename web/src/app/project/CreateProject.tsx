@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { InputBox, Button } from '@dev-hub/ui';
 import { client } from '../utils/gql-client';
 import { CREATE_PROJECT_MUTATION } from './query';
+import { USER_TYPE } from '../utils/authConstants';
 
 const initialData = {
   name: '',
@@ -18,23 +19,35 @@ const initialData = {
   buildCommand: '',
   stopCommand: '',
   port: 3000,
-}
+};
 
 export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => void }) {
-  const [formData, setFormData] = useState(initialData);
+  const userType = localStorage.getItem(USER_TYPE);
+  const isOrg = userType === 'organization';
+
+  const [formData, setFormData] = useState({
+    ...initialData,
+    isLocal: !isOrg,
+  });
   const [error, setError] = useState<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: async (input: typeof formData) => {
       const payload = {
         ...input,
+        isLocal: isOrg ? false : Boolean(input.isLocal),
+        localPath: isOrg ? undefined : (input.isLocal ? input.localPath : undefined),
+        gitUrl: isOrg ? input.gitUrl : (!input.isLocal ? input.gitUrl : undefined),
         port: Number(input.port),
       };
       return await client.request(CREATE_PROJECT_MUTATION, { input: payload });
     },
     onSuccess: () => {
       if (onProjectCreated) onProjectCreated();
-      setFormData(initialData);
+      setFormData({
+        ...initialData,
+        isLocal: !isOrg,
+      });
     },
     onError: (err: any) => {
       setError(err.response?.errors?.[0]?.message || 'Failed to create project.');
@@ -72,7 +85,7 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               onChange={handleChange}
               required
               placeholder="e.g. My Awesome App"
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
             />
           </div>
 
@@ -85,7 +98,7 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               value={formData.language}
               onChange={handleChange}
               placeholder="Node js / TS"
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 backdrop-blur-sm"
             />
           </div>
           <div>
@@ -96,46 +109,73 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               value={formData.framework}
               onChange={handleChange}
               placeholder="Next JS"
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 backdrop-blur-sm"
             />
           </div>
 
-          {/* isLocal & Local Path */}
-          <div className='flex justify-items-start gap-1 align-middle'>
-            <InputBox
-              type="checkbox"
-              name="isLocal"
-              checked={formData.isLocal}
-              onChange={handleChange}
-              className="w-5 h-5 bg-gray-800 text-emerald-500 accent-emerald-500 rounded focus:ring-emerald-500 focus:ring-offset-gray-900"
-            />
-            <label className="w-full block text-sm font-semibold text-gray-300 ">This is a local project</label>
-          </div>
-
-          {formData.isLocal ? (
+          {/* Org: Git URL directly | Dev: "This is a local project" checkbox + localPath/gitUrl */}
+          {isOrg ? (
             <div className="col-span-1 md:col-span-2">
-              <label className="block text-sm font-semibold text-gray-300 mb-2">Local Path</label>
-              <InputBox
-                type="text"
-                name="localPath"
-                value={formData.localPath}
-                onChange={handleChange}
-                placeholder="/Users/username/projects/my-app"
-                className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
-              />
-            </div>
-          ) : (
-            <div className="col-span-1 md:col-span-2">
-              <label className="block text-sm font-semibold text-gray-300 mb-2">Git URL</label>
+              <label className="block text-sm font-semibold text-gray-300 mb-2">
+                Git URL <span className="text-emerald-500">*</span>
+              </label>
               <InputBox
                 type="text"
                 name="gitUrl"
                 value={formData.gitUrl}
                 onChange={handleChange}
+                required
                 placeholder="https://github.com/username/repo.git"
-                className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
+                className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
               />
             </div>
+          ) : (
+            <>
+              <div className="flex justify-items-start gap-2 align-middle items-center col-span-1 md:col-span-2">
+                <InputBox
+                  type="checkbox"
+                  name="isLocal"
+                  checked={formData.isLocal}
+                  onChange={handleChange}
+                  className="w-5 h-5 bg-gray-800 text-emerald-500 accent-emerald-500 rounded focus:ring-emerald-500 focus:ring-offset-gray-900 cursor-pointer"
+                />
+                <label className="text-sm font-semibold text-gray-300 cursor-pointer">
+                  This is a local project
+                </label>
+              </div>
+
+              {formData.isLocal ? (
+                <div className="col-span-1 md:col-span-2">
+                  <label className="block text-sm font-semibold text-gray-300 mb-2">
+                    Local Path <span className="text-emerald-500">*</span>
+                  </label>
+                  <InputBox
+                    type="text"
+                    name="localPath"
+                    value={formData.localPath}
+                    onChange={handleChange}
+                    required={formData.isLocal}
+                    placeholder="/Users/username/projects/my-app"
+                    className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
+                  />
+                </div>
+              ) : (
+                <div className="col-span-1 md:col-span-2">
+                  <label className="block text-sm font-semibold text-gray-300 mb-2">
+                    Git URL <span className="text-emerald-500">*</span>
+                  </label>
+                  <InputBox
+                    type="text"
+                    name="gitUrl"
+                    value={formData.gitUrl}
+                    onChange={handleChange}
+                    required={!formData.isLocal}
+                    placeholder="https://github.com/username/repo.git"
+                    className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
+                  />
+                </div>
+              )}
+            </>
           )}
 
           {/* Commands */}
@@ -147,7 +187,7 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               value={formData.installCommand}
               onChange={handleChange}
               placeholder="npm install"
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 font-mono text-sm backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 font-mono text-sm backdrop-blur-sm"
             />
           </div>
           <div>
@@ -158,7 +198,7 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               value={formData.buildCommand}
               onChange={handleChange}
               placeholder="npm run build"
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 font-mono text-sm backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 font-mono text-sm backdrop-blur-sm"
             />
           </div>
           <div>
@@ -169,7 +209,7 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               value={formData.runCommand}
               onChange={handleChange}
               placeholder="npm run dev"
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 font-mono text-sm backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 font-mono text-sm backdrop-blur-sm"
             />
           </div>
           <div>
@@ -180,7 +220,7 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               value={formData.stopCommand}
               onChange={handleChange}
               placeholder="npm run stop"
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 font-mono text-sm backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 font-mono text-sm backdrop-blur-sm"
             />
           </div>
 
@@ -193,7 +233,7 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               value={formData.envVersion}
               onChange={handleChange}
               placeholder="e.g. 18.17.0"
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 placeholder-gray-500 backdrop-blur-sm"
             />
           </div>
           <div>
@@ -203,7 +243,7 @@ export function CreateProject({ onProjectCreated }: { onProjectCreated?: () => v
               name="port"
               value={formData.port}
               onChange={handleChange}
-              className="w-full px-4 py-3 rounded-xl  transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 backdrop-blur-sm"
+              className="w-full px-4 py-3 rounded-xl transition-all outline-none bg-[#2a2a2a]/80 text-gray-200 backdrop-blur-sm"
             />
           </div>
         </div>
